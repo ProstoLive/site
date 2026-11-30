@@ -1,0 +1,425 @@
+---
+---
+
+<button
+	type="button"
+	class="seasonal-toggle"
+	id="seasonalToggle"
+	aria-pressed="false"
+	hidden
+>
+</button>
+
+<!-- контейнер для частиц: сами частицы создаёт скрипт, pointer-events: none —
+     чтобы они не мешали кликать по сайту под ними -->
+<div class="seasonal-particles" id="seasonalParticles" aria-hidden="true"></div>
+
+<!-- Первый SVG в каждой группе также служит иконкой кнопки. -->
+<template id="seasonalShapes">
+	<svg viewBox="0 0 24 24" data-shape="snow">
+		<path
+			d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M3.57 10.6l4.1-1.1-1.1-4.1M20.43 13.4l-4.1 1.1 1.1 4.1M3.57 13.4l4.1 1.1-1.1 4.1M20.43 10.6l-4.1-1.1 1.1-4.1"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+	<svg viewBox="0 0 24 24" data-shape="flower">
+		<path d="M12 9C5 3 11-2 14 2c1 1.5 1 4-.5 7 4.5-6 11-3.5 9 1-1 2-4 3-7 2.5 7 .5 7 8 2.5 8-2 0-4-2-5-5 1.5 7-6 9-7.5 4.5-.5-2 1-4.5 4-6-6 4-10-2-7-5 2-2 5-1.5 9.5 0Z" />
+		<circle cx="12" cy="12" r="2.4" fill="var(--flower-center, var(--bg))" />
+	</svg>
+	<!-- клён -->
+	<svg viewBox="0 0 24 24" data-shape="maple">
+		<path
+			d="M12 1 13.6 4.6 15.8 3.8 15 8.4 18.8 6.2 18.2 8.6 22.5 9 20 11.6 21.2 13 16.6 13.6 17.4 16.2 13 14.8 12.6 19 12.6 23 11.4 23 11.4 19 11 14.8 6.6 16.2 7.4 13.6 2.8 13 4 11.6 1.5 9 5.8 8.6 5.2 6.2 9 8.4 8.2 3.8 10.4 4.6Z"
+		/>
+	</svg>
+	<!-- вытянутый лист (ива, вишня) -->
+	<svg viewBox="0 0 24 24" data-shape="leaf">
+		<path d="M12 1C17.5 5 18.5 13 12 20.5 5.5 13 6.5 5 12 1Z" />
+		<path class="vein" d="M12 3.5V23" />
+	</svg>
+	<!-- круглый лист (берёза, липа) -->
+	<svg viewBox="0 0 24 24" data-shape="leaf">
+		<path d="M12 2C17 4 20 9 18.5 14 17 18 14 19.5 12 20.5 10 19.5 7 18 5.5 14 4 9 7 4 12 2Z" />
+		<path class="vein" d="M12 4.5V23" />
+	</svg>
+</template>
+
+<style>
+	/* стоит вплотную слева от кнопки темы (см. ThemeToggle: right 16px, ширина 40px) */
+	.seasonal-toggle {
+		position: fixed;
+		top: 16px;
+		right: 64px;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--bg);
+		color: var(--text);
+		cursor: pointer;
+		transition:
+			color 0.2s ease,
+			background 0.2s ease,
+			border-color 0.2s ease;
+	}
+
+	.seasonal-toggle[hidden] {
+		display: none;
+	}
+
+	.seasonal-toggle :global(svg) {
+		width: 18px;
+		height: 18px;
+		fill: currentColor;
+	}
+
+	.seasonal-toggle:hover {
+		color: var(--accent);
+		background: rgba(0, 0, 0, 0.05);
+	}
+
+	.seasonal-toggle[aria-pressed='true'] {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+
+	/* на телефоне — под кнопкой темы, чтобы не отбирать место у навбара */
+	@media screen and (max-width: 480px) {
+		.seasonal-toggle {
+			top: 64px;
+			right: 16px;
+		}
+	}
+
+	/* лежит на самой странице (absolute от её верха, а не fixed к окну), поэтому
+	   скроллится вместе с ней. Высоту — на весь сайт — выставляет скрипт;
+	   overflow: hidden обрезает частицы у нижнего края сайта и не даёт
+	   покачиванию у боковых краёв вызвать горизонтальный скролл.
+	   z-index — над оверлеем «тёмной темы» (20), но под кнопками (30) */
+	.seasonal-particles {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 0;
+		z-index: 25;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	/* Частицы создаются скриптом, поэтому не получают Astro-скоуп
+	   (data-astro-cid-*) — без :global() эти правила бы их не видели.
+	   Движение разложено по трём вложенным уровням, чтобы анимации не
+	   перетирали друг другу transform:
+	     .seasonal-particle — падение сверху вниз
+	     .particle-sway     — покачивание влево-вправо
+	     svg                — вращение и «переворачивание» частицы в воздухе */
+	/* все частицы стартуют чуть выше верха сайта (= START_OFFSET в скрипте).
+	   Отрицательная задержка --age запускает падение «с середины». */
+	:global(.seasonal-particle) {
+		position: absolute;
+		top: -48px;
+		left: var(--x);
+		width: var(--size);
+		height: var(--size);
+		animation: particle-fall var(--fall) linear var(--age) forwards;
+	}
+
+	:global(.particle-sway) {
+		width: 100%;
+		height: 100%;
+		animation: particle-sway var(--sway) ease-in-out infinite alternate;
+		animation-delay: var(--sway-delay);
+	}
+
+	:global(.seasonal-particle svg) {
+		display: block;
+		width: 100%;
+		height: 100%;
+		color: var(--color);
+		fill: currentColor;
+		--flower-center: #ffda77;
+		animation:
+			particle-spin var(--spin) linear infinite,
+			particle-flip var(--flip) ease-in-out infinite alternate;
+	}
+
+	:global(.seasonal-particle svg[data-shape='snow']) {
+		filter: drop-shadow(0 0 1px #517eaa);
+		animation: particle-spin var(--spin) linear infinite;
+	}
+
+	.seasonal-toggle :global(.vein),
+	.seasonal-particles :global(.vein) {
+		fill: none;
+		stroke: rgba(0, 0, 0, 0.25);
+		stroke-width: 1;
+	}
+
+	@keyframes particle-fall {
+		from {
+			transform: translateY(0);
+		}
+		to {
+			transform: translateY(var(--dist));
+		}
+	}
+
+	@keyframes particle-sway {
+		from {
+			transform: translateX(calc(-1 * var(--amp)));
+		}
+		to {
+			transform: translateX(var(--amp));
+		}
+	}
+
+	/* rotate и transform — разные свойства, поэтому две анимации на одном svg
+	   складываются, а не перебивают друг друга (тот же приём, что у капель в Plant) */
+	@keyframes particle-spin {
+		from {
+			rotate: var(--r0);
+		}
+		to {
+			rotate: calc(var(--r0) + var(--dir) * 360deg);
+		}
+	}
+
+	@keyframes particle-flip {
+		from {
+			transform: rotateX(0);
+		}
+		to {
+			transform: rotateX(70deg);
+		}
+	}
+
+	/* без покачиваний и вращения — частицы просто медленно опускаются */
+	@media (prefers-reduced-motion: reduce) {
+		:global(.particle-sway),
+		:global(.seasonal-particle svg),
+		:global(.seasonal-particle svg[data-shape='snow']) {
+			animation: none;
+		}
+	}
+</style>
+
+<script>
+	const TICK_MS = 200; // как часто скрипт досыпает новые частицы
+	const START_OFFSET = 48; // частицы стартуют чуть выше верха сайта (= top: -48px в CSS)
+	const MAX_SIZE = 30; // px, наибольший размер частицы
+	const SPEED_MIN = 40; // px/с — медленно, экран ноутбука частица проходит за 12–20 секунд
+	const SPEED_MAX = 65;
+	// плотность — частиц на квадратный пиксель: ~25 на мегапиксель, это пара десятков в окне ноутбука
+	const DENSITY = 25 / 1_000_000;
+	// предохранитель для производительности на очень длинных страницах: если при обычной
+	// плотности частиц вышло бы больше, плотность равномерно снижается по всей странице
+	const MAX_TOTAL = 400;
+	const effects = {
+		winter: {
+			label: 'Снегопад',
+			shapes: '[data-shape="snow"]',
+			colors: ['#fff', '#dbeeff', '#a5d2f5', '#7cb7e4'],
+		},
+		spring: {
+			label: 'Весенние цветы',
+			shapes: '[data-shape="flower"]',
+			colors: ['#ed7da7', '#de649c', '#d69de8', '#ad76cf', '#f5a0ba'],
+		},
+		summer: {
+			label: 'Зелёный листопад',
+			shapes: '[data-shape="leaf"]',
+			colors: ['#3d7d37', '#5e9b39', '#79a844', '#23734c', '#8fb849'],
+		},
+		autumn: {
+			label: 'Осенний листопад',
+			shapes: '[data-shape="maple"], [data-shape="leaf"]',
+			colors: ['#c2410c', '#d97706', '#b45309', '#ca8a04', '#9a3412', '#a16207', '#dc2626'],
+		},
+	};
+	const seasons = ['winter', 'spring', 'summer', 'autumn'] as const;
+
+	const button = document.getElementById('seasonalToggle');
+	const container = document.getElementById('seasonalParticles');
+	const shapes = document.querySelector<HTMLTemplateElement>('#seasonalShapes');
+	let season: (typeof seasons)[number];
+	let shapeList: SVGSVGElement[] = [];
+
+	function syncSeason() {
+		// Сдвиг на месяц объединяет декабрь, январь и февраль в один сезон.
+		const month = new Date().getMonth();
+		const current = seasons[Math.floor(((month + 1) % 12) / 3)];
+		if (current === season) return;
+		season = current;
+
+		const effect = effects[season];
+		shapeList = Array.from(shapes?.content.querySelectorAll<SVGSVGElement>(effect.shapes) ?? []);
+		if (!button || !shapeList[0]) return;
+
+		const icon = shapeList[0].cloneNode(true) as SVGSVGElement;
+		icon.setAttribute('aria-hidden', 'true');
+		button.replaceChildren(icon);
+		button.setAttribute('aria-label', effect.label);
+		button.title = effect.label;
+		button.hidden = false;
+	}
+
+	const rand = (min: number, max: number) => min + Math.random() * (max - min);
+	const pick = <T,>(items: T[]) => items[Math.floor(Math.random() * items.length)];
+
+	// Модель эффекта — равномерный поток: частицы рождаются над верхом сайта
+	// с постоянной частотой и падают до самого низа. Тогда в любой момент они
+	// распределены по странице равномерно, где бы ни был читатель.
+	//
+	// Скорость у каждой частицы своя, от SPEED_MIN до SPEED_MAX. Медленная частица
+	// дольше остаётся на странице, поэтому среди летящих частиц медленных больше,
+	// чем среди только что родившихся: доля частиц со скоростью v ∝ 1/v.
+	// Отсюда два вывода:
+
+	// 1) средняя «длительность пребывания на пикселе» 1/v по рождённым частицам —
+	//    через неё считается частота рождения (см. birthRate)
+	const MEAN_INV_SPEED = Math.log(SPEED_MAX / SPEED_MIN) / (SPEED_MAX - SPEED_MIN);
+
+	// 2) скорость для частицы, которая «уже летела» (стартовое заполнение) — выбирается
+	//    с вероятностью ∝ 1/v, а не равномерно, иначе медленных было бы мало
+	const flyingSpeed = () => SPEED_MIN * (SPEED_MAX / SPEED_MIN) ** Math.random();
+	const newbornSpeed = () => rand(SPEED_MIN, SPEED_MAX);
+
+	function density(width: number, height: number) {
+		return Math.min(DENSITY, MAX_TOTAL / (width * height));
+	}
+
+	// частиц в секунду: за время жизни (height / v) их родится rate · height · E[1/v],
+	// а на странице должно быть density · width · height — отсюда rate
+	function birthRate(width: number, height: number) {
+		return (density(width, height) * width) / MEAN_INV_SPEED;
+	}
+
+	// растягивает контейнер на высоту всего сайта и возвращает её. Перед замером
+	// контейнер схлопывается: иначе он мерил бы сам себя, и сайт, раз выросший
+	// (например, при повороте телефона), уже никогда не смог бы стать короче
+	function fitToPage(container: HTMLElement) {
+		container.style.height = '0';
+		const height = document.documentElement.scrollHeight;
+		container.style.height = `${height}px`;
+		return height;
+	}
+
+	// частица, которая летит уже age секунд. null — если за это время она бы уже упала
+	function createParticle(speed: number, age: number, pageHeight: number) {
+		const dist = pageHeight + START_OFFSET;
+		const fall = dist / speed;
+		if (age >= fall) return null;
+
+		const particle = document.createElement('div');
+		particle.className = 'seasonal-particle';
+
+		const sway = document.createElement('div');
+		sway.className = 'particle-sway';
+		sway.append(pick(shapeList).cloneNode(true));
+		particle.append(sway);
+
+		const swayS = rand(2.5, 4.5);
+		const vars: Record<string, string> = {
+			'--x': `${rand(-2, 98)}%`,
+			'--dist': `${dist}px`,
+			'--fall': `${fall}s`,
+			'--age': `${-age}s`,
+			'--size': `${season === 'winter' ? rand(10, 22) : rand(16, MAX_SIZE)}px`,
+			'--color': pick(effects[season].colors),
+			'--sway': `${swayS}s`,
+			'--sway-delay': `${-rand(0, swayS)}s`, // чтобы частицы качались не в такт
+			'--amp': `${rand(20, 60)}px`,
+			'--spin': `${rand(6, 14)}s`,
+			'--dir': Math.random() < 0.5 ? '1' : '-1',
+			'--r0': `${rand(0, 360)}deg`,
+			'--flip': `${rand(1.5, 3)}s`,
+		};
+		for (const [name, value] of Object.entries(vars)) particle.style.setProperty(name, value);
+
+		// частица долетела до низа сайта — убираем из DOM
+		particle.addEventListener('animationend', (e) => {
+			if (!e.animationName.includes('particle-fall')) return;
+			particle.remove();
+			// эффект выключен и последняя частица упала — отдаём странице её высоту обратно
+			if (timer === undefined && container?.childElementCount === 0) {
+				container.style.height = '0';
+			}
+		});
+
+		return particle;
+	}
+
+	let timer: number | undefined;
+	let nextBirth = 0; // performance.now() рождения следующей частицы
+
+	// рождает все частицы, которым уже пора было родиться. Возраст каждого считается
+	// от его «положенного» момента, а не от момента вызова: таймер может опоздать
+	// (а в фоновой вкладке браузер вызывает его раз в минуту), но частицы всё равно
+	// встанут ровно туда, куда долетели бы при идеальном таймере — без разрывов в потоке
+	function tick() {
+		syncSeason();
+		if (!container) return;
+		const height = fitToPage(container);
+		const rate = birthRate(container.clientWidth, height);
+		if (!(rate > 0)) return;
+
+		const now = performance.now();
+		const batch = document.createDocumentFragment();
+		for (; nextBirth <= now; nextBirth += 1000 / rate) {
+			const particle = createParticle(newbornSpeed(), (now - nextBirth) / 1000, height);
+			if (particle) batch.append(particle);
+		}
+		container.append(batch);
+	}
+
+	// при включении сразу раскладываем частицы по всей странице — как будто эффект
+	// идёт давно. Кроме видимой части: туда они должны прилететь сверху
+	function prefill(container: HTMLElement) {
+		const height = fitToPage(container);
+		const width = container.clientWidth;
+		const count = Math.round(density(width, height) * width * height);
+		const viewTop = window.scrollY;
+		const viewBottom = viewTop + window.innerHeight;
+
+		const batch = document.createDocumentFragment();
+		for (let i = 0; i < count; i++) {
+			const y = rand(-START_OFFSET, height);
+			if (y + MAX_SIZE > viewTop && y < viewBottom) continue;
+			const speed = flyingSpeed();
+			const particle = createParticle(speed, (y + START_OFFSET) / speed, height);
+			if (particle) batch.append(particle);
+		}
+		container.append(batch);
+	}
+
+	syncSeason();
+	window.addEventListener('focus', syncSeason);
+	button?.addEventListener('click', () => {
+		syncSeason();
+		if (!container || shapeList.length === 0) return;
+		const active = timer === undefined;
+
+		if (active) {
+			prefill(container);
+			nextBirth = performance.now();
+			tick();
+			timer = window.setInterval(tick, TICK_MS);
+		} else {
+			// новые частицы больше не появляются, а уже летящие спокойно долетают до низа
+			window.clearInterval(timer);
+			timer = undefined;
+		}
+
+		button.setAttribute('aria-pressed', String(active));
+	});
+</script>
