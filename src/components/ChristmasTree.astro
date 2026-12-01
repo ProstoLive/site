@@ -1,0 +1,45 @@
+---
+const lights = [
+  [49, 22], [43, 29], [55, 32], [38, 39], [49, 42], [60, 41],
+  [34, 50], [44, 53], [56, 53], [66, 51], [30, 62], [41, 64],
+  [52, 65], [63, 64], [71, 63], [27, 74], [39, 75], [51, 76], [63, 75], [74, 74],
+];
+---
+
+<div class="christmas-tree" hidden>
+  <div class="greeting" aria-live="polite"></div>
+  <button class="tree-button" type="button" aria-label="Зажечь гирлянду на ёлке">
+    <img alt="" width="736" height="736" draggable="false" />
+    <span class="lights" aria-hidden="true">
+      {lights.map(([x, y], i) => <span class="light" style={`--x:${x}%;--y:${y}%;--delay:${(i % 5) * -0.23}s;--color:${['#ffe27a', '#ff7070', '#8fdcff'][i % 3]}`} />)}
+    </span>
+  </button>
+</div>
+
+<style>
+  .christmas-tree { position: absolute; right: -10px; bottom: -4px; width: 140px; }
+  .christmas-tree[hidden] { display: none; }
+  .tree-button { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+  .tree-button img { display: block; width: 100%; height: auto; user-select: none; }
+  .tree-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+  .lights { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.4s ease-in-out; }
+  .is-lit .lights { opacity: 1; }
+  .light { position: absolute; left: var(--x); top: var(--y); width: 4px; height: 4px; border-radius: 50%; background: var(--color); transform: translate(-50%, -50%); animation: twinkle 1s ease-in-out infinite alternate; animation-delay: var(--delay); box-shadow: 0 0 5px 2px var(--color); }
+  @keyframes twinkle { from { opacity: .3; } to { opacity: 1; } }
+  .greeting { position: absolute; left: 50%; bottom: calc(100% + 12px); width: 135px; padding: 7px; box-sizing: border-box; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; font-size: 14px; line-height: 1.3; color: var(--text); text-align: center; pointer-events: none; opacity: 0; transform: translate(-50%, 10px); transition: opacity 0.4s ease-in-out, transform 0.4s ease-in-out; }
+  .is-lit .greeting { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { .light { animation: none; } .lights, .greeting { transition: none; } }
+  @media screen and (max-width: 700px) { .christmas-tree { display: none; } }
+</style>
+
+<script>
+  import { setupChristmasTree } from '../scripts/christmas-tree.mjs';
+  const plant = document.querySelector<HTMLElement>('.plant-wrapper');
+  const tree = document.querySelector<HTMLElement>('.christmas-tree');
+  const button = tree?.querySelector<HTMLButtonElement>('.tree-button');
+  const greeting = tree?.querySelector<HTMLElement>('.greeting');
+  const image = tree?.querySelector<HTMLImageElement>('img');
+  if (plant && tree && button && greeting && image) {
+    setupChristmasTree({ plant, tree, button, greeting, image, date: new Date() });
+  }
+</script>
